@@ -1,0 +1,6 @@
+version: 2 # Версия схемы конфигурации Dependabot.
+updates: # Набор правил обновления зависимостей.
+  - package-ecosystem: pip # Манифесты Python, поддерживаемые pip.
+    directory: "/" # Манифест requirements.txt находится в корне.
+    schedule: # Расписание создания PR с обновлениями версий.
+      interval: weekly # Плановая проверка один раз в неделю.

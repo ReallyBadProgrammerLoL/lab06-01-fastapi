@@ -1,0 +1,32 @@
+name: GitHub Security Gate # Название проверки на вкладке Actions.
+on: [push, pull_request] # Проверка коммитов и запросов на слияние.
+permissions: # Минимальные права токена данной проверки.
+  contents: read # Чтение кода и манифеста репозитория.
+jobs: # Задания, выполняемые отдельными раннерами.
+  advisory-gate: # Проверка всех зафиксированных зависимостей.
+    runs-on: ubuntu-latest # Образ облачного раннера GitHub.
+    steps: # Последовательность шагов проверки.
+      - uses: actions/checkout@v6 # Получает код проверяемого коммита.
+        with: # Параметры получения исходников.
+          persist-credentials: false # Не оставляет токен в конфигурации Git.
+      - name: Проверка GHSA и CWE # Читаемое имя шага в логе.
+        env: # Переменные окружения только для текущего шага.
+          GH_TOKEN: ${{ github.token }} # Краткоживущий токен GitHub Actions для API.
+        run: | # Команды выполняются в оболочке раннера.
+          set -euo pipefail # Ошибка любой команды прерывает проверку.
+          affected=$(awk -F '==' 'NF == 2 {print $1 "@" $2}' requirements.txt | paste -sd, -) # Запрос использует точные версии.
+          test -n "$affected" # Пустой манифест считается ошибкой проверки.
+          gh api --paginate --slurp --method GET advisories -f ecosystem=pip -f affects="$affected" -F is_withdrawn=false > ghsa.json # Запрашивает полные результаты из GHSA.
+          jq '[.[][] | select(.severity == "critical" or ((.cwes // []) | length > 0)) | {ghsa_id, cve_id, severity, cwes:[.cwes[]?.cwe_id]}]' ghsa.json > gate.json # Отбирает критические или классифицированные по CWE записи.
+          cat gate.json # Показывает идентификаторы и серьёзность в логе.
+          jq -e 'length == 0' gate.json >/dev/null || exit 1 # Завершает шаг с кодом 1 при совпадении.
+  dependency-review: # Встроенный анализ различий зависимостей между ветками PR.
+    if: github.event_name == 'pull_request' # Для push применяется задание advisory-gate.
+    runs-on: ubuntu-latest # Образ облачного раннера GitHub.
+    steps: # Последовательность шагов отдельного задания.
+      - uses: actions/checkout@v6 # Получает код, связанный с PR.
+        with: # Параметры получения исходников.
+          persist-credentials: false # Не сохраняет учётные данные Git.
+      - uses: actions/dependency-review-action@v5 # Вызывает официальный GitHub Dependency Review.
+        with: # Правила для анализа изменённых зависимостей.
+          fail-on-severity: critical # Блокирует PR при критической находке в изменениях.
