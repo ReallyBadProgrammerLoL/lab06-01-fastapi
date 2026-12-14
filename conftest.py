@@ -3,3 +3,4 @@ import os
 
 # File-based so all connections share the same DB (avoids :memory: isolation issues)
 os.environ["DATABASE_URL"] = "sqlite:///./test.db"
+os.environ["JWT_SECRET"] = "test-only-secret-key-for-jwt-0601"
