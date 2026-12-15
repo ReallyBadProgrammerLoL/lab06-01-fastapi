@@ -1,0 +1,67 @@
+name: GitHub Security Gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  advisory-gate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check GitHub advisories and CWE
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          affected=$(awk -F '==' '
+            /^[[:space:]]*(#|$)/ {next}
+            !/^[a-zA-Z0-9._-]+==[a-zA-Z0-9.+_-]+$/ {
+              print "Unsupported requirement: " $0 > "/dev/stderr"
+              exit 1
+            }
+            {print $1 "@" $2}
+          ' requirements.txt | paste -sd, -)
+
+          test -n "$affected"
+
+          gh api --method GET --paginate --slurp advisories \
+            -f ecosystem=pip \
+            -f affects="$affected" \
+            -F is_withdrawn=false > ghsa.json
+
+          jq '[.[][] |
+            select(.severity == "critical" or
+              ((.cwes // []) | length > 0)) |
+            {
+              ghsa_id,
+              cve_id,
+              severity,
+              cwes: [.cwes[]?.cwe_id]
+            }
+          ]' ghsa.json > gate.json
+
+          cat gate.json
+
+          jq -e 'length == 0' gate.json
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: critical
