@@ -2483,3 +2483,7 @@ You've now seen how a minimal FastAPI app is structured, how dependencies are de
 ## 26. *-101 Family
 
 Full family list, ports, and clone-with-submodules: **[learning-101](https://github.com/iammikek/learning-101)**. Site catalogue: [automica.io/learning-101](https://automica.io/learning-101.html).
+
+## Dependency Security
+
+Dependencies are checked automatically using GitHub Actions and Dependency Review.
